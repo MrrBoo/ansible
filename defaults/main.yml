@@ -1,0 +1,5 @@
+app_repo_url: "https://gitlab.com/ftutorials-labs/quiz-ansible.git"
+app_dest: "/opt/quiz-ansible"
+app_port: 3000
+nodejs_version: "23.x"
+nodejs_setup_script: "/tmp/setup_nodejs.sh"

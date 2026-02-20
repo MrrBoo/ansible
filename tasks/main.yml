@@ -1,0 +1,89 @@
+- name: Mettre à jour les paquets (Debian/Ubuntu)
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Mettre à jour les paquets (RedHat/Rocky)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Installer git (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name: git
+    state: present
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Installer git (RedHat/Rocky)
+  ansible.builtin.dnf:
+    name: git
+    state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Télécharger le script Node.js (RedHat/Rocky)
+  ansible.builtin.get_url:
+    url: "https://rpm.nodesource.com/setup_{{ nodejs_version }}"
+    dest: "{{ nodejs_setup_script }}"
+    mode: '0755'
+  retries: 3
+  delay: 10
+  register: dl_result
+  until: dl_result is succeeded
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Exécuter le script Node.js (RedHat/Rocky)
+  ansible.builtin.shell:
+    cmd: bash {{ nodejs_setup_script }}
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Installer Node.js (RedHat/Rocky)
+  ansible.builtin.dnf:
+    name: nodejs
+    state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Installer Node.js et npm (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name: 
+      - nodejs
+      - npm
+    state: present
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Cloner le dépôt quiz-ansible
+  ansible.builtin.git:
+    repo: "{{ app_repo_url }}"
+    dest: "{{ app_dest }}"
+    force: yes
+
+- name: Installer les dépendances npm
+  community.general.npm:
+    path: "{{ app_dest }}"
+
+- name: Compiler l'application
+  ansible.builtin.shell:
+    cmd: npm run build
+    chdir: "{{ app_dest }}"
+
+- name: Installer serve en global
+  community.general.npm:
+    name: serve
+    global: true
+
+- name: Tuer une instance déjà en cours
+  ansible.builtin.shell:
+    cmd: pkill -x serve || true
+
+- name: Lancer l'application en tâche de fond
+  ansible.builtin.shell:
+    cmd: "nohup serve -s dist --listen {{ app_port }} > /var/log/quiz-ansible.log 2>&1 &"
+    chdir: "{{ app_dest }}"
+  async: 10
+  poll: 0
+
+- name: Attendre que le port soit disponible
+  ansible.builtin.wait_for:
+    port: "{{ app_port }}"
+    timeout: 30
